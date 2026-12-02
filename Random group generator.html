@@ -32,6 +32,7 @@ button{font:inherit;font-weight:600;padding:10px 18px;border-radius:6px;border:1
 button.alt{background:transparent;color:var(--accent)}
 button:hover{filter:brightness(1.1)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+a{color:var(--accent);font-weight:600}
 .status{margin:14px 0 0;color:var(--muted);font-size:.95rem}
 .error{color:var(--err);font-weight:600}
 [hidden]{display:none!important}
@@ -57,6 +58,7 @@ button:hover{filter:brightness(1.1)}
       <strong>Choose an Excel or CSV file</strong>
       <span>or drag it here. The first sheet is used.</span>
     </label>
+    <p class="status">Not sure how to set up your file? <a href="template.xlsx" download id="tpl">Download the Excel template</a> (First Name, Last Name).</p>
     <p class="status" id="fileinfo" hidden></p>
 
     <div id="setup" hidden>
@@ -96,7 +98,7 @@ button:hover{filter:brightness(1.1)}
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
-  var raw = [], headers = [], rows = [], groups = [], fileName = "";
+  var raw = [], headers = [], rows = [], groups = [], fileName = "", fi = -1, li = -1;
 
   function showErr(msg){ var e=$("err"); e.textContent=msg||""; e.hidden=!msg; }
 
@@ -127,18 +129,25 @@ button:hover{filter:brightness(1.1)}
     rows = (hasHdr ? raw.slice(1) : raw).map(function(r){
       var c = r.slice(); while(c.length<width) c.push(""); return c;
     });
-    var prev = $("namecol").value;
     var sel = $("namecol"); sel.innerHTML = "";
+    fi = headers.findIndex(function(h){ return /^(first|given)(\s*name)?$/i.test(h); });
+    li = headers.findIndex(function(h){ return /^(last|family)(\s*name)?$|^surname$/i.test(h); });
+    if(fi > -1 && li > -1){
+      var cb = document.createElement("option"); cb.value = "combo"; cb.textContent = "First + Last name (combined)"; sel.appendChild(cb);
+    }
     headers.forEach(function(h,i){ var o=document.createElement("option"); o.value=i; o.textContent=h; sel.appendChild(o); });
-    if(prev && prev < headers.length) sel.value = prev;
     updateInfo();
     $("setup").hidden = false;
     $("results").hidden = true;
   }
 
+  function nameOf(r){
+    var v = $("namecol").value;
+    if(v === "combo") return (String(r[fi]).trim() + " " + String(r[li]).trim()).trim();
+    return String(r[+v]).trim();
+  }
   function people(){
-    var c = +$("namecol").value;
-    return rows.filter(function(r){ return String(r[c]).trim() !== ""; });
+    return rows.filter(function(r){ return nameOf(r) !== ""; });
   }
   function updateInfo(){
     var f = $("fileinfo"); f.hidden = false;
@@ -180,7 +189,7 @@ button:hover{filter:brightness(1.1)}
   }
 
   function render(){
-    var c = +$("namecol").value, box = $("groups"); box.innerHTML = "";
+    var box = $("groups"); box.innerHTML = "";
     groups.forEach(function(m,i){
       var d = document.createElement("div"); d.className = "group";
       var h = document.createElement("h3");
@@ -188,7 +197,7 @@ button:hover{filter:brightness(1.1)}
       var s = document.createElement("small"); s.textContent = m.length + (m.length===1?" person":" people");
       h.appendChild(s); d.appendChild(h);
       var ul = document.createElement("ul");
-      m.forEach(function(p){ var li=document.createElement("li"); li.textContent=String(p[c]).trim(); ul.appendChild(li); });
+      m.forEach(function(p){ var li=document.createElement("li"); li.textContent=nameOf(p); ul.appendChild(li); });
       d.appendChild(ul); box.appendChild(d);
     });
     var sizes = groups.map(function(m){return m.length;});
@@ -199,13 +208,12 @@ button:hover{filter:brightness(1.1)}
   }
 
   function download(){
-    var c = +$("namecol").value;
     var aoa = [["Group"].concat(headers)];
     groups.forEach(function(m,i){ m.forEach(function(p){ aoa.push(["Group "+(i+1)].concat(p)); }); });
     var maxLen = Math.max.apply(null, groups.map(function(m){return m.length;}));
     var side = [groups.map(function(_,i){return "Group "+(i+1);})];
     for(var k=0;k<maxLen;k++){
-      side.push(groups.map(function(m){ return m[k] ? String(m[k][c]).trim() : ""; }));
+      side.push(groups.map(function(m){ return m[k] ? nameOf(m[k]) : ""; }));
     }
     var wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Groups");
